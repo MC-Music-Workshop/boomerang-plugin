@@ -39,6 +39,7 @@ After many false starts, plugin framework changes, and frustrating bugs, I've fi
 - reverse
 - half speed
 - through mute
+- continuous reverse (play a reverse solo live)
 
 ### Design Approach
 
