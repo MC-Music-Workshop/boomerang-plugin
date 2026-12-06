@@ -467,12 +467,12 @@ void LooperEngine::startContinuousReverse()
         activeSlot.isPlaying.store(true);
         currentState.store(LooperState::ContinuousReverse);
 
-        // RECORD and PLAY both stay lit in this mode
+        // RECORD and PLAY both stay lit in this mode. Notify on the *State
+        // outputs only: echoing the record/play inputs swallows the next momentary press
         if (parameterNotifyCallback)
         {
-            parameterNotifyCallback(ParameterIDs::record, 1.0f);
-            parameterNotifyCallback(ParameterIDs::play, 1.0f);
-            parameterNotifyCallback(ParameterIDs::playState, 1.0f);
+            parameterNotifyCallback(ParameterIDs::recordState, 1.0f);
+            parameterNotifyCallback(ParameterIDs::playState,   1.0f);
         }
     }
 }
@@ -485,7 +485,7 @@ void LooperEngine::stopContinuousReverse()
     activeSlot.isRecording.store(false);
 
     if (parameterNotifyCallback)
-        parameterNotifyCallback(ParameterIDs::record, 0.0f);
+        parameterNotifyCallback(ParameterIDs::recordState, 0.0f);
 }
 
 void LooperEngine::toggleThruMute()

@@ -149,20 +149,25 @@ public:
     });
 
     //==========================================================================
-    beginTest("Continuous reverse shows RECORD and PLAY on to the host");
+    beginTest("Continuous reverse shows RECORD and PLAY on to the host; one PLAY tap stops it");
     forEachBlockSize([&](int block_size)
     {
       ProcessorDriver d(block_size);
       d.set(ParameterIDs::thruMute, 1.0f);
       d.set(ParameterIDs::reverse, 1.0f);
-      d.set(ParameterIDs::record, 1.0f);
+      d.tap(ParameterIDs::record);
       d.run(loop_a);
-      d.set(ParameterIDs::record, 0.0f);
+      d.tap(ParameterIDs::record);
       check(d.engine().getState() == State::ContinuousReverse, "continuous reverse");
-      check(d.get(ParameterIDs::record) >= 0.5f, "record echoed on");
-      check(d.get(ParameterIDs::playState) >= 0.5f, "playState echoed on");
+      check(d.get(ParameterIDs::recordState) >= 0.5f, "recordState on");
+      check(d.get(ParameterIDs::playState) >= 0.5f, "playState on");
+      check(d.get(ParameterIDs::record) < 0.5f && d.get(ParameterIDs::play) < 0.5f, "inputs never echoed");
       checkBuffers(d.run(live), reversedPasses(loop_a, live), "reversed passes");
-      // Stopping with one PLAY tap hits known bug #8 (RerecordTests), as for any playback
+
+      d.tap(ParameterIDs::play);
+      check(d.engine().getState() == State::Stopped, "one PLAY tap stops it");
+      check(d.get(ParameterIDs::recordState) < 0.5f, "recordState off");
+      check(d.get(ParameterIDs::playState) < 0.5f, "playState off");
     });
 
     //==========================================================================
