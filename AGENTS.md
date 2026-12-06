@@ -23,7 +23,7 @@ Refer to JUCE_TIPS_AND_TRICKS.md for JUCE-specific best practices, debugging tec
 
 ## Build, Test, and Development Commands
 
-- Full build: `./build.sh` (cleans, configures, and builds; installs via COPY_PLUGIN_AFTER_BUILD).
+- Full build: `./build.sh` (cleans, configures, builds, runs the tests, then pluginval; installs via COPY_PLUGIN_AFTER_BUILD).
 - Incremental build from build dir: `cd build && make -j8` (builds and auto-installs changed targets).
 - After committing: `cd build && make -j8` (git hash updates automatically at build time; only PluginEditor.cpp recompiles).
 - Note: Plugins auto-install to system directories when rebuilt via COPY_PLUGIN_AFTER_BUILD.
@@ -32,6 +32,7 @@ Refer to JUCE_TIPS_AND_TRICKS.md for JUCE-specific best practices, debugging tec
 - Host validation: `cd build && make validate` (builds the VST3 if needed, then runs pluginval at CI's strictness level 5; `./build.sh` runs it automatically at the end). Install with `brew install --cask pluginval`, then re-run cmake so it gets found; the cask doesn't put `pluginval` on `PATH`, but CMake looks in `/Applications`.
 - AU validation (macOS): `cd build && make validate-au` (builds and installs the AU, then runs `auval -v aumf BOOM MCMW`).
 - Version is set in `CMakeLists.txt` via `VERSION` and `BOOMERANG_VERSION_SUFFIX` variables.
+- Link-time optimization: `-DBOOMERANG_LTO=ON` (default). CI builds branches/PRs with `OFF` and only `v*` tag (release) builds with `ON`, because LTO is most of the CI build time (2-4 min of linking per OS; compiling is cached by ccache/sccache). Pass `-DBOOMERANG_LTO=OFF` for faster local iteration.
 
 ## Coding Style & Naming Conventions
 
@@ -55,8 +56,8 @@ Refer to JUCE_TIPS_AND_TRICKS.md for JUCE-specific best practices, debugging tec
 
 ## GitHub Actions Best Practices
 
-- Always use the latest major version tag for GitHub Actions (e.g., `actions/checkout@v6`, not `@v4`) unless pinned for a specific reason.
-- Check action repos for current versions before adding new actions to workflows.
+- Reference actions by their latest full version (`actions/checkout@v7.0.1`), not a floating major tag (`@v7`). Dependabot (`.github/dependabot.yml`) opens a weekly PR for each new release, so versions stay current without floating.
+- Action versions are locked to commit SHAs in `.github/workflows/actions.lock` ([gh-actions-lock](https://github.com/github/gh-actions-lock)). Dependabot updates the lockfile in its own PRs. After adding or changing a `uses:` line by hand, run `gh actions-lock` (it rewrites a new `@v7` to the newest full version) and commit the lockfile with the workflow change; never edit it by hand. Check with `gh actions-lock --verify`.
 
 ## CI/CD & Release Process
 
@@ -97,7 +98,10 @@ BOOMERANG_RUN_KNOWN_BUGS=1 ./build/BoomerangTests  # also run the known-bug test
 
 - `Tests/LooperEngineTests.cpp`: the engine on its own (record, play, reverse, half speed, Once, stack, buffer full).
 - `Tests/ProcessorTests.cpp`: the processor through its host parameters (input source, mono input, transport, saved state), plus re-recording the way a host-mapped pedal drives it.
+- `Tests/EditorTests.cpp`: the plugin window clicked with the mouse, checking what reaches the looper and which LEDs are drawn lit, on every skin.
 - `Tests/TestHelpers.h`: test signals, the `EngineDriver` / `ProcessorDriver` that feed audio in blocks, and the `BoomerangTest` base class.
+
+Every change gets a test: an audio test for the engine or processor, an editor test for the window (buttons, LEDs, click handling). `./build.sh`, CI (all three platforms) and the release workflow all run the suite, so a failing test blocks the build and the release.
 
 When adding a test:
 
@@ -107,7 +111,9 @@ When adding a test:
 - If the test exposes a bug you are not fixing now, wrap it in `knownBug("#N description", ...)`. It is skipped by default and runs with `BOOMERANG_RUN_KNOWN_BUGS=1`. When the bug is fixed, turn it back into a normal `beginTest`.
 - The tests link the plugin's shared code, so they use the real `LooperEngine` and `BoomerangAudioProcessor`. The test app runs a JUCE message loop on the main thread; `flushMessageQueue()` waits for the engine's state echoes to reach the host parameters.
 
-The tests do not cover the editor. Check UI behavior in a plugin host or the JUCE Standalone build (`Boomerang_artefacts/Standalone`). When reproducing issues, note loop length, direction, Once/Stack states, and host buffer size.
+Editor tests (`EditorTests.cpp`) open the window in a `VirtualWindow`: a desktop window that exists only in memory. Mouse events fed to it run through JUCE's whole mouse handling, the way a real click does, so they reproduce mouse-pipeline bugs such as the release flash below (#71). Nothing appears on screen, the real pointer never moves, and no display is needed (they pass on Linux with no X server). Click footswitches with `EditorDriver::click()` and read the LEDs with `litLeds()`, which samples a picture of the window at each LED's centre.
+
+What they don't cover: anything drawn between events (the virtual window never paints, which matches the invisible footswitches but not visible buttons), hover (JUCE takes it from the real pointer), and host-specific window behaviour. Check those in a plugin host or the JUCE Standalone build (`Boomerang_artefacts/Standalone`). When reproducing issues, note loop length, direction, Once/Stack states, and host buffer size.
 
 ## Commit & Pull Request Guidelines
 
@@ -129,7 +135,8 @@ The tests do not cover the editor. Check UI behavior in a plugin host or the JUC
 - releases/ folder is git-ignored; use GitHub Releases for distribution instead.
 - **Never echo to a button input parameter.** `record`, `play`, `once`, `onceOff`, `stack` and `slow` only carry presses (momentary: act on the 0 → 1 edge). Engine state goes out on a read-only `*State` output (`recordState`, `playState`, `onceState`, `stackState`, `slowMode`). An echo into an input leaves it at 1, so the pedal's next press changes nothing and is lost (issues #66, #71, v3 change). Only the switches `thruMute` and `reverse` echo to their own parameter, because their value is their state. Adding an output: append it to `createParameterLayout()` with a higher version hint than the newest parameter, so existing VST3 indices and AU order stay put.
 - **Invisible (alpha 0) footswitch buttons + `onStateChange`**: on mouse-up, JUCE `Button::mouseUp` flashes a button that was never painted in its down state (`lastStatePainted`) back to `buttonDown` for 100ms. Alpha-0 components are never painted, so every click fires a phantom second press/release through `onStateChange`. Gate press detection on `isMouseButtonDown()` (see the STACK handler, issue #71). `onClick` isn't affected.
-- **Testing the UI without the user's instance**: run a second standalone with isolated settings, `HOME=<tmp dir> "$BOOM_STANDALONE_PATH/Contents/MacOS/Boomerang+" &`, then kill it by PID. Scripted `setState()` / engine calls don't reproduce real mouse behavior (they missed the flash above), so confirm click behavior by hand.
+- **Testing the UI**: write an editor test (see [Testing Guidelines](#testing-guidelines)). Its clicks do reproduce the flash above; scripted `setState()` / engine calls don't. To look at the real window, run a second standalone with isolated settings, `HOME=<tmp dir> "$BOOM_STANDALONE_PATH/Contents/MacOS/Boomerang+" &`, then kill it by PID.
+- **Don't drive the standalone with OS-level synthetic clicks** (CGEvent, `cliclick`): they move the user's real pointer and land in whatever window is on top at that point. Feeding events to a real JUCE window in-process doesn't work either: on macOS JUCE asks the window server whether the click point is really on the window, so a covered or off-screen window drops every click. That's why the editor tests use `VirtualWindow`.
 - Release notes style preference: concise Markdown with top-level title like `v2.0.0-beta-1 (JUCE port)`, sections for What's new, Installation (macOS and Windows/Linux), Known issues, and How to help (link to new issue form). Tone should be direct and instructional.
 
 ## Tech Debt
