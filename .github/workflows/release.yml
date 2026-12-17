@@ -19,7 +19,7 @@ jobs:
   # run and block until it finishes.
   find-build:
     name: Find Build
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 45
     outputs:
       run_id: ${{ steps.find.outputs.run_id }}
@@ -79,14 +79,14 @@ jobs:
   release:
     name: Create Release
     needs: find-build
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     permissions:
       contents: write
       actions: write  # dispatch homebrew.yml (read is included)
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7.0.1
+        uses: useblacksmith/checkout@v1
         with:
           ref: ${{ needs.find-build.outputs.tag }}
           fetch-depth: 0  # tags, for the previous-tag lookup in the release notes

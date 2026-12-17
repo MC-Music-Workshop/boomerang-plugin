@@ -38,13 +38,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          - os: blacksmith-6vcpu-macos-26
             cmake_flags: -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13
             artifact_name: boomerang-macos
-          - os: windows-latest
+          - os: blacksmith-4vcpu-windows-2025
             cmake_flags: ""
             artifact_name: boomerang-windows
-          - os: ubuntu-latest
+          - os: blacksmith-4vcpu-ubuntu-2604
             cmake_flags: ""
             artifact_name: boomerang-linux
 
@@ -392,15 +392,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          - os: blacksmith-6vcpu-macos-26
             pluginval_url: https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
             artifact_name: boomerang-macos
             archive_pattern: "Boomerang-*-macOS.zip"
-          - os: windows-latest
+          - os: blacksmith-4vcpu-windows-2025
             pluginval_url: https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
             artifact_name: boomerang-windows
             archive_pattern: "Boomerang-*-Windows.zip"
-          - os: ubuntu-latest
+          - os: blacksmith-4vcpu-ubuntu-2604
             pluginval_url: https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip
             artifact_name: boomerang-linux
             archive_pattern: "Boomerang-*-Linux.tar.gz"
