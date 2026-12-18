@@ -86,7 +86,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: useblacksmith/checkout@v1
+        uses: useblacksmith/checkout@v1.8.3
         with:
           ref: ${{ needs.find-build.outputs.tag }}
           fetch-depth: 0  # tags, for the previous-tag lookup in the release notes
