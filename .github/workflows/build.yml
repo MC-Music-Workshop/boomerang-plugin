@@ -435,7 +435,11 @@ jobs:
         run: |
           mkdir -p extracted
           cd dist
-          unzip "${{ steps.find_archive.outputs.ARCHIVE }}" -d ../extracted
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            7z x "${{ steps.find_archive.outputs.ARCHIVE }}" -o../extracted
+          else
+            unzip "${{ steps.find_archive.outputs.ARCHIVE }}" -d ../extracted
+          fi
           echo "=== Extracted contents ==="
           ls -la ../extracted/
 
@@ -452,7 +456,11 @@ jobs:
       - name: Download pluginval
         run: |
           curl -L -o pluginval.zip ${{ matrix.pluginval_url }}
-          unzip pluginval.zip -d pluginval
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            7z x pluginval.zip -opluginval
+          else
+            unzip pluginval.zip -d pluginval
+          fi
 
       # Run pluginval against extracted VST3
       - name: Run pluginval
