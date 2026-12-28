@@ -531,6 +531,15 @@ void BoomerangAudioProcessorEditor::timerCallback()
 {
     // Note: processAudioThreadRequests() is now called from processBlock (issue #51)
     // to ensure Once mode updates even when UI is closed
+
+    // What paint() draws from this timer's state. Buttons and the slider repaint themselves
+    auto drawnState = [this] {
+        return std::make_tuple(recordLED, playLED, onceLED, reverseLED, stackLED, slowLED,
+                               recordFlashCounter, stackLatchThumbPos, slowButton.isVisible(),
+                               thruMuteFlashCounter, recordBtnFlashCounter, playFlashCounter,
+                               onceFlashCounter, stackFlashCounter, reverseFlashCounter);
+    };
+    const auto lastDrawnState = drawnState();
     
     updateStatusDisplay();
     
@@ -618,7 +627,9 @@ void BoomerangAudioProcessorEditor::timerCallback()
     updateButtonFlash(stackButton, prevStackDown, stackFlashCounter);
     updateButtonFlash(reverseButton, prevReverseDown, reverseFlashCounter);
     
-    repaint(); // Refresh overlays and flash indicators
+    // Redraw only on a change: an idle window costs nothing
+    if (drawnState() != lastDrawnState)
+        repaint();
 }
 
 //==============================================================================
