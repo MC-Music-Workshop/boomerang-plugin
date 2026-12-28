@@ -57,6 +57,8 @@ public:
                                 juce::Time::currentTimeMillis());
   }
 
+  int num_repaints = 0;  // How often anything in the window asked to be redrawn
+
 private:
   struct Peer : public juce::ComponentPeer
   {
@@ -85,7 +87,7 @@ private:
     void toBehind(ComponentPeer*) override                                {}
     bool isFocused() const override                                       { return false; }
     void grabFocus() override                                             {}
-    void repaint(const juce::Rectangle<int>&) override                    {}
+    void repaint(const juce::Rectangle<int>&) override                    { ++static_cast<VirtualWindow&>(getComponent()).num_repaints; }
     void performAnyPendingRepaintsNow() override                          {}
     void setAlpha(float) override                                         {}
     juce::StringArray getAvailableRenderingEngines() override             { return {}; }
@@ -159,6 +161,20 @@ struct EditorDriver
     return lit;
   }
 
+  // Timer ticks, and how many redraws they asked for
+  int repaintsDuring(int num_ticks)
+  {
+    int repaints = 0;
+    onMessageThread([&]
+    {
+      const int before = window->num_repaints;
+      for (int i = 0; i < num_ticks; ++i)
+        editor->timerCallback();
+      repaints = window->num_repaints - before;
+    });
+    return repaints;
+  }
+
   ProcessorDriver driver;
   const Skin& skin;
   std::unique_ptr<BoomerangAudioProcessorEditor> editor;
@@ -220,6 +236,24 @@ public:
 
       e.click(stack);
       check(e.driver.engine().getState() == State::Playing, "the next click ends the stack");
+    }
+
+    //==========================================================================
+    beginTest("The window is redrawn when an LED changes, not on every timer tick");
+    for (int skin_index = 0; skin_index < Skins::count(); ++skin_index)
+    {
+      EditorDriver e(64, skin_index);
+      const juce::String on_skin = " (" + Skins::get(skin_index).name + " skin)";
+
+      e.repaintsDuring(1);  // settle
+      expectEquals(e.repaintsDuring(60), 0, "idle" + on_skin);
+
+      e.driver.tap(ParameterIDs::record);
+      check(e.repaintsDuring(1) > 0, "RECORD comes on" + on_skin);
+      expectEquals(e.repaintsDuring(60), 0, "still recording" + on_skin);
+
+      e.driver.tap(ParameterIDs::slow);
+      check(e.repaintsDuring(1) > 0, "SLOW comes on" + on_skin);
     }
   }
 
