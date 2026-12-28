@@ -162,7 +162,7 @@ private:
     };
 
     //==============================================================================
-    static constexpr int maxLoopSlots = 4;
+    static constexpr int maxLoopSlots = 1;  // Each slot is a full-length buffer: 92 MB for stereo at 48 kHz. A/B mode needs 2 (issue #13)
     static constexpr int maxLoopLengthSeconds = 240; // 4 minutes
 
     std::array<LoopSlot, maxLoopSlots> loopSlots;
