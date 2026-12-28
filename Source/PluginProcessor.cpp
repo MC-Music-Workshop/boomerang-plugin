@@ -327,10 +327,12 @@ void BoomerangAudioProcessor::changeProgramName (int index, const juce::String& 
 //==============================================================================
 void BoomerangAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    juce::ignoreUnused(samplesPerBlock);
+
     // Use whichever is larger so we can still play back in stereo even if the host only
     // provides a mono input (common with a single mic).
     const int maxChannels = std::max(getTotalNumInputChannels(), getTotalNumOutputChannels());
-    looperEngine->prepare(sampleRate, samplesPerBlock, maxChannels);
+    looperEngine->prepare(sampleRate, maxChannels);
 }
 
 void BoomerangAudioProcessor::releaseResources()

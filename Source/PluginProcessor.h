@@ -2,7 +2,6 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_utils/juce_audio_utils.h>
-#include <juce_dsp/juce_dsp.h>
 #include "LooperEngine.h"
 
 //==============================================================================
@@ -47,7 +46,7 @@ namespace InputSource
 /**
     Boomerang+ Looper Plugin Processor
     
-    Professional looper with momentary button controls, multiple loop slots,
+    Professional looper with momentary button controls,
     overdubbing, reverse, and stack modes.
     
     Implements APVTS::Listener to respond to parameter changes from MIDI CC
