@@ -154,7 +154,7 @@ struct EngineDriver
   explicit EngineDriver(int block_size_to_use, int num_channels = 2, double sample_rate = 1000.0)
     : block_size(block_size_to_use)
   {
-    engine.prepare(sample_rate, block_size, num_channels);
+    engine.prepare(sample_rate, num_channels);
   }
 
   // Feeds `input` through the engine and returns everything it put out

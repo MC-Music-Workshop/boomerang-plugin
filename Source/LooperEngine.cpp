@@ -11,34 +11,21 @@ LooperEngine::~LooperEngine()
 }
 
 //==============================================================================
-void LooperEngine::prepare(double newSampleRate, int newSamplesPerBlock, int newNumChannels)
+void LooperEngine::prepare(double sampleRate, int newNumChannels)
 {
-    sampleRate = newSampleRate;
-    samplesPerBlock = newSamplesPerBlock;
     numChannels = newNumChannels;
     maxLoopSamples = static_cast<int>(sampleRate * maxLoopLengthSeconds);
 
-    // Initialize all loop slots
     for (auto& slot : loopSlots)
-    {
         slot.buffer.setSize(numChannels, maxLoopSamples);
-        slot.buffer.clear();
-        slot.length.store(0);
-        slot.hasContent.store(false);
-        slot.isRecording.store(false);
-        slot.isPlaying.store(false);
-        slot.playPosition.store(0.0);
-        slot.recordPosition.store(0.0);
-    }
 
-    reset();
+    reset();  // clears the buffers and all slot state
 }
 
 void LooperEngine::reset()
 {
     currentState = LooperState::Stopped;
     loopMode = LoopMode::Normal;
-    currentDirection = DirectionMode::Forward;
     stackMode = StackMode::Off;
     onceMode = OnceMode::Off;
     thruMute = ThruMuteState::Off;
@@ -50,8 +37,6 @@ void LooperEngine::reset()
         slot.buffer.clear();
         slot.length.store(0);
         slot.hasContent.store(false);
-        slot.isRecording.store(false);
-        slot.isPlaying.store(false);
         slot.playPosition.store(0.0);
         slot.recordPosition.store(0.0);
     }
@@ -88,10 +73,6 @@ void LooperEngine::processBlock(juce::AudioBuffer<float>& buffer)
 
         case LooperState::ContinuousReverse:
             processContinuousReverse(buffer, activeSlot);
-            break;
-
-        case LooperState::BufferFilled:
-            // No processing defined yet
             break;
     }
     // Note: Volume is applied to loop signal only in processPlayback/processOverdubbing (issue #44)
@@ -156,9 +137,6 @@ void LooperEngine::onRecordButtonPressed()
             // Stop overdubbing, continue playing
             stopOverdubbing();
             break;
-
-        case LooperState::BufferFilled:
-            break;
     }
     
     stateTransitionInProgress.store(false);
@@ -197,9 +175,6 @@ void LooperEngine::onPlayButtonPressed()
         case LooperState::ContinuousReverse:
             // go idle
             stopPlayback();
-            break;
-
-        case LooperState::BufferFilled:
             break;
     }
     
@@ -354,7 +329,6 @@ void LooperEngine::startRecording()
 {
     auto& activeSlot = loopSlots[static_cast<size_t>(activeLoopSlot.load())];
     
-    activeSlot.isRecording.store(true);
     reverseAtRecordStart = (loopMode.load() == LoopMode::Reverse);
     // Always record forward from the start of the buffer: playback reads the loop
     // from 0 to length, and REVERSE only sets the playback direction
@@ -370,8 +344,6 @@ void LooperEngine::startRecording()
 void LooperEngine::stopRecording()
 {
     auto& activeSlot = loopSlots[static_cast<size_t>(activeLoopSlot.load())];
-    
-    activeSlot.isRecording.store(false);
     
     int finalLength = static_cast<int>(activeSlot.recordPosition.load());
     activeSlot.length.store(finalLength);
@@ -389,7 +361,6 @@ void LooperEngine::startPlayback()
     
     if (activeSlot.hasContent.load())
     {
-        activeSlot.isPlaying.store(true);
         activeSlot.playPosition.store((loopMode.load() == LoopMode::Reverse)
             ? static_cast<double>(activeSlot.length.load() - 1)
             : 0.0);
@@ -404,8 +375,6 @@ void LooperEngine::startPlayback()
 
 void LooperEngine::stopPlayback()
 {
-    auto& activeSlot = loopSlots[static_cast<size_t>(activeLoopSlot.load())];
-
     // End any stack first, so the next playback doesn't resume overdubbing
     // (in Latch mode the stack is usually still running when STOP or Once ends playback - issue #71)
     if (currentState.load() == LooperState::Overdubbing)
@@ -413,7 +382,6 @@ void LooperEngine::stopPlayback()
     else if (currentState.load() == LooperState::ContinuousReverse)
         stopContinuousReverse();
 
-    activeSlot.isPlaying.store(false);
     currentState.store(LooperState::Stopped);
 
     // Notify host that playback stopped (playState output, not play input - issue #66)
@@ -427,8 +395,6 @@ void LooperEngine::startOverdubbing()
     
     if (activeSlot.hasContent.load())
     {
-        activeSlot.isRecording.store(true);
-        activeSlot.isPlaying.store(true);
         lastStackedPos.store(-1);  // Nothing stacked yet in this stack
         currentState.store(LooperState::Overdubbing);
         stackMode.store(StackMode::On);
@@ -442,9 +408,6 @@ void LooperEngine::startOverdubbing()
 
 void LooperEngine::stopOverdubbing()
 {
-    auto& activeSlot = loopSlots[static_cast<size_t>(activeLoopSlot.load())];
-    
-    activeSlot.isRecording.store(false);
     currentState.store(LooperState::Playing);
     stackMode.store(StackMode::Off);
     
@@ -463,8 +426,6 @@ void LooperEngine::startContinuousReverse()
         // The first pass reads the take from its end
         continuousReverseStep = -1;
         activeSlot.playPosition.store(static_cast<double>(activeSlot.length.load() - 1));
-        activeSlot.isRecording.store(true);
-        activeSlot.isPlaying.store(true);
         currentState.store(LooperState::ContinuousReverse);
 
         // RECORD and PLAY both stay lit in this mode. Notify on the *State
@@ -480,10 +441,6 @@ void LooperEngine::startContinuousReverse()
 // Stops recording over the loop; the caller sets the next state
 void LooperEngine::stopContinuousReverse()
 {
-    auto& activeSlot = loopSlots[static_cast<size_t>(activeLoopSlot.load())];
-
-    activeSlot.isRecording.store(false);
-
     if (parameterNotifyCallback)
         parameterNotifyCallback(ParameterIDs::recordState, 0.0f);
 }
@@ -502,13 +459,10 @@ void LooperEngine::toggleThruMute()
 
 void LooperEngine::toggleDirection()
 {
-    auto currentDir = currentDirection.load();
     auto currentLoop = loopMode.load();
     
-    auto newDir = (currentDir == DirectionMode::Forward) ? DirectionMode::Reverse : DirectionMode::Forward;
     auto newLoop = (currentLoop == LoopMode::Normal) ? LoopMode::Reverse : LoopMode::Normal;
     
-    currentDirection.store(newDir);
     loopMode.store(newLoop);
 
     auto& activeSlot = loopSlots[static_cast<size_t>(activeLoopSlot.load())];
@@ -545,17 +499,6 @@ void LooperEngine::setOnceMode(OnceMode mode)
         parameterNotifyCallback(ParameterIDs::onceState, (mode == OnceMode::On) ? 1.0f : 0.0f);
 }
 
-void LooperEngine::toggleStackMode()
-{
-    auto current = stackMode.load();
-    stackMode.store((current == StackMode::Off) ? StackMode::On : StackMode::Off);
-}
-
-void LooperEngine::setStackMode(StackMode mode)
-{
-    stackMode.store(mode);
-}
-
 void LooperEngine::toggleSpeedMode()
 {
     auto current = speedMode.load();
@@ -565,15 +508,6 @@ void LooperEngine::toggleSpeedMode()
     // Notify host of speed mode change
     if (parameterNotifyCallback)
         parameterNotifyCallback(ParameterIDs::slowMode, (newMode == SpeedMode::Half) ? 1.0f : 0.0f);
-}
-
-void LooperEngine::setSpeedMode(SpeedMode mode)
-{
-    speedMode.store(mode);
-    
-    // Notify host of speed mode change
-    if (parameterNotifyCallback)
-        parameterNotifyCallback(ParameterIDs::slowMode, (mode == SpeedMode::Half) ? 1.0f : 0.0f);
 }
 
 //==============================================================================
@@ -831,11 +765,6 @@ bool LooperEngine::advancePosition(std::atomic<double>& position, int length, fl
 
     position.store(currentPos);
     return wrapped;
-}
-
-void LooperEngine::switchToNextLoopSlot()
-{
-    activeLoopSlot = (activeLoopSlot + 1) % maxLoopSlots;
 }
 
 float LooperEngine::getLoopProgress() const

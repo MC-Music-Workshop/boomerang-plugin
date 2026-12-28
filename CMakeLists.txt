@@ -140,7 +140,6 @@ target_link_libraries(Boomerang
     PRIVATE
         BoomerangBinaryData
         juce::juce_audio_utils
-        juce::juce_dsp
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags

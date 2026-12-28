@@ -1,7 +1,6 @@
 #pragma once
 
 #include <juce_audio_basics/juce_audio_basics.h>
-#include <juce_dsp/juce_dsp.h>
 #include <atomic>
 #include <functional>
 
@@ -11,7 +10,6 @@
     
     Features:
     - Circular buffer recording/playback
-    - Multiple loop slots
     - Overdubbing with crossfading
     - Reverse playback
     - Stack mode
@@ -28,20 +26,13 @@ public:
         Recording,
         Playing,
         Overdubbing,
-        ContinuousReverse,
-        BufferFilled
+        ContinuousReverse
     };
 
     enum class LoopMode
     {
         Normal,
         Reverse,
-    };
-
-    enum class DirectionMode
-    {
-        Forward,
-        Reverse
     };
 
     enum class StackMode
@@ -73,7 +64,7 @@ public:
     ~LooperEngine();
 
     //==============================================================================
-    void prepare(double sampleRate, int samplesPerBlock, int numChannels);
+    void prepare(double sampleRate, int numChannels);
     void reset();
 
     //==============================================================================
@@ -103,7 +94,6 @@ public:
     // State queries for UI updates (thread-safe via atomic loads)
     LooperState getState() const { return currentState.load(); }
     LoopMode getLoopMode() const { return loopMode.load(); }
-    DirectionMode getDirection() const { return currentDirection.load(); }
     StackMode getStackMode() const { return stackMode.load(); }
     OnceMode getOnceMode() const { return onceMode.load(); }
     ThruMuteState getThruMuteState() const { return thruMute.load(); }
@@ -112,7 +102,6 @@ public:
     bool isRecording() const { auto state = currentState.load(); return state == LooperState::Recording || state == LooperState::Overdubbing || state == LooperState::ContinuousReverse; }
     bool isPlaying() const   { auto state = currentState.load(); return state == LooperState::Playing   || state == LooperState::Overdubbing || state == LooperState::ContinuousReverse; }
     float getLoopProgress() const;
-    int getCurrentLoopSlot() const { return activeLoopSlot.load(); }
     
     // Check and clear loop wrap flag for UI flash indicator
     bool checkAndClearLoopWrapped() 
@@ -153,12 +142,8 @@ private:
         juce::AudioBuffer<float> buffer;
         std::atomic<int> length { 0 };
         std::atomic<bool> hasContent { false };
-        std::atomic<bool> isRecording { false };
-        std::atomic<bool> isPlaying { false };
         std::atomic<double> playPosition { 0.0 };   // double: a float playhead can't step by 0.5 past 2^23 samples
         std::atomic<double> recordPosition { 0.0 };
-        float fadeInGain = 1.0f;
-        float fadeOutGain = 1.0f;
     };
 
     //==============================================================================
@@ -172,15 +157,12 @@ private:
     // These are accessed from both UI and audio threads
     std::atomic<LooperState> currentState{LooperState::Stopped};
     std::atomic<LoopMode> loopMode{LoopMode::Normal};
-    std::atomic<DirectionMode> currentDirection{DirectionMode::Forward};
     std::atomic<StackMode> stackMode{StackMode::Off};
     std::atomic<OnceMode> onceMode{OnceMode::Off};
     std::atomic<bool> extendedFeatures{true};  // Non-hardware features (ONCE OFF); off = faithful emulation
     std::atomic<ThruMuteState> thruMute{ThruMuteState::Off};
     std::atomic<SpeedMode> speedMode{SpeedMode::Normal};
 
-    double sampleRate = 44100.0;
-    int samplesPerBlock = 512;
     int numChannels = 2;
     int maxLoopSamples = 0;
 
@@ -220,10 +202,7 @@ private:
     void toggleDirection();
     void toggleOnceMode();
     void setOnceMode(OnceMode mode);
-    void toggleStackMode();
-    void setStackMode(StackMode mode);
     void toggleSpeedMode();
-    void setSpeedMode(SpeedMode mode);
 
     void processRecording(juce::AudioBuffer<float>& buffer, LoopSlot& slot);
     void processPlayback(juce::AudioBuffer<float>& buffer, LoopSlot& slot);
@@ -231,7 +210,6 @@ private:
     void processContinuousReverse(juce::AudioBuffer<float>& buffer, LoopSlot& slot);
 
     bool advancePosition(std::atomic<double>& position, int length, float speed);
-    void switchToNextLoopSlot();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LooperEngine)
 };

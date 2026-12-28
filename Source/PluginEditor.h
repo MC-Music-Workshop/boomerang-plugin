@@ -24,7 +24,6 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void timerCallback() override;
-    void mouseDown(const juce::MouseEvent& event) override;
 
 private:
     //==============================================================================
@@ -43,16 +42,11 @@ private:
 
     juce::Slider volumeSlider;
     
-    juce::Label titleLabel;
     juce::Label statusLabel;
     juce::Label versionLabel;
     
     juce::TextButton settingsButton;  // Gear icon for settings menu
 
-    // Progress indicator
-    juce::ProgressBar progressBar;
-    double progressValue = 0.0;
-    
     // Active skin (background image + control layout + palette)
     const Skin* skin      = nullptr;
     int         skinIndex = 0;
@@ -72,14 +66,6 @@ private:
     // Visual state / settings
     bool showButtonOverlays = false;  // Toggle for button hover/state overlays
     bool showFooterBar      = false;   // Toggle for footer bar with status messages
-    
-    juce::Colour recordColour = juce::Colours::red;
-    juce::Colour playColour = juce::Colours::green;
-    juce::Colour onceColour = juce::Colours::blue;
-    juce::Colour stackColour = juce::Colours::orange;
-    juce::Colour reverseColour = juce::Colours::purple;
-    juce::Colour thruMuteColour = juce::Colours::grey;
-    juce::Colour thruMuteColour_OFF = juce::Colours::lightgrey;
     
     int recordFlashCounter = 0;  // For loop wrap flash indicator
     float stackLatchThumbPos = 0.0f;  // Slide switch thumb: 0 = MOM, 1 = LATCH (eased in timer)

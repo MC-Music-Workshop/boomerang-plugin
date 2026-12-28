@@ -29,7 +29,7 @@ static juce::Rectangle<float> latchLegendArea(const Skin& s)
 
 //==============================================================================
 BoomerangAudioProcessorEditor::BoomerangAudioProcessorEditor (BoomerangAudioProcessor& p)
-    : AudioProcessorEditor (&p), audioProcessor (p), progressBar(progressValue)
+    : AudioProcessorEditor (&p), audioProcessor (p)
 {
     // Restore the skin saved with the session (background image + control layout + palette)
     setSkin(audioProcessor.getAPVTS().state.getProperty(StateIDs::skin, 0));
@@ -110,9 +110,6 @@ BoomerangAudioProcessorEditor::BoomerangAudioProcessorEditor (BoomerangAudioProc
     settingsButton.setColour(juce::TextButton::buttonOnColourId, juce::Colours::transparentBlack);
     settingsButton.onClick = [this]() { showSettingsMenu(); };
     addAndMakeVisible(settingsButton);
-
-    // Setup progress bar
-    // addAndMakeVisible(progressBar);  // Hidden for now
 
     // Attach continuous controls to APVTS
     volumeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
@@ -200,12 +197,6 @@ BoomerangAudioProcessorEditor::~BoomerangAudioProcessorEditor()
 }
 
 //==============================================================================
-void BoomerangAudioProcessorEditor::mouseDown(const juce::MouseEvent& event)
-{
-    // Right-click no longer used - settings are in the gear menu
-    juce::AudioProcessorEditor::mouseDown(event);
-}
-
 void BoomerangAudioProcessorEditor::paint (juce::Graphics& g)
 {
     // Draw the skin's background image scaled to window size
@@ -534,9 +525,6 @@ void BoomerangAudioProcessorEditor::timerCallback()
     
     updateStatusDisplay();
     
-    // Update progress bar
-    progressValue = audioProcessor.getLooperEngine()->getLoopProgress();
-    
     // Update button toggle states to match engine state
     auto thruState = audioProcessor.getLooperEngine()->getThruMuteState();
     thruMuteButton.setToggleState(thruState == LooperEngine::ThruMuteState::On, juce::dontSendNotification);
@@ -557,10 +545,6 @@ void BoomerangAudioProcessorEditor::timerCallback()
     bool isOnce = (onceMode == LooperEngine::OnceMode::On);
     onceButton.setToggleState(isOnce, juce::dontSendNotification);
     
-    auto thruMuteState = audioProcessor.getLooperEngine()->getThruMuteState();
-    bool isThruMuted = (thruMuteState == LooperEngine::ThruMuteState::On);
-    thruMuteButton.setToggleState(isThruMuted, juce::dontSendNotification);
-
     // Ease the slide switch thumb towards its new position over a few frames
     float latchTarget = stackLatchButton.getToggleState() ? 1.0f : 0.0f;
     stackLatchThumbPos += (latchTarget - stackLatchThumbPos) * 0.4f;
@@ -906,9 +890,6 @@ void BoomerangAudioProcessorEditor::updateStatusDisplay()
             break;
         case LooperEngine::LooperState::ContinuousReverse:
             statusText = "Continuous Reverse";
-            break;
-        case LooperEngine::LooperState::BufferFilled:
-            statusText = "Buffer Filled";
             break;
         default:
             break;
