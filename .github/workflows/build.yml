@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: ['**']
+    branches: [main]  # Other branches build through their pull request
     # Tag pushes get their own build: the checkout then contains the tag, so
     # git describe versions the artifacts AND the in-plugin version string
     # correctly (branch-push builds run before the tag exists and can only
